@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟 - Pomodoro Timer</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --work-color: #e74c3c;
+    --work-bg: #2c1a1a;
+    --short-color: #2ecc71;
+    --short-bg: #1a2c1f;
+    --long-color: #3498db;
+    --long-bg: #1a222c;
+    --current-color: var(--work-color);
+    --current-bg: var(--work-bg);
+  }
+
+  body.mode-work   { --current-color: var(--work-color);  --current-bg: var(--work-bg); }
+  body.mode-short   { --current-color: var(--short-color); --current-bg: var(--short-bg); }
+  body.mode-long    { --current-color: var(--long-color);  --current-bg: var(--long-bg); }
+
+  body {
+    font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+    background: var(--current-bg);
+    color: #eee;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.8s ease;
+    user-select: none;
+    overflow: hidden;
+  }
+
+  /* ---------- Mode Tabs ---------- */
+  .mode-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 40px;
+  }
+  .mode-tabs button {
+    padding: 8px 24px;
+    border: 2px solid rgba(255,255,255,0.15);
+    border-radius: 24px;
+    background: transparent;
+    color: rgba(255,255,255,0.55);
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.3s;
+    letter-spacing: 0.5px;
+  }
+  .mode-tabs button:hover {
+    border-color: rgba(255,255,255,0.35);
+    color: rgba(255,255,255,0.85);
+  }
+  .mode-tabs button.active {
+    border-color: var(--current-color);
+    color: var(--current-color);
+    background: rgba(255,255,255,0.06);
+    font-weight: 600;
+  }
+
+  /* ---------- Timer Ring ---------- */
+  .timer-container {
+    position: relative;
+    width: 300px;
+    height: 300px;
+    margin-bottom: 36px;
+  }
+  .timer-ring {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+  }
+  .timer-ring .bg {
+    fill: none;
+    stroke: rgba(255,255,255,0.08);
+    stroke-width: 8;
+  }
+  .timer-ring .progress {
+    fill: none;
+    stroke: var(--current-color);
+    stroke-width: 8;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.5s linear, stroke 0.8s ease;
+  }
+  .timer-display {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    text-align: center;
+  }
+  .timer-display .time {
+    font-size: 64px;
+    font-weight: 300;
+    letter-spacing: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .timer-display .label {
+    font-size: 14px;
+    color: rgba(255,255,255,0.45);
+    margin-top: 4px;
+    letter-spacing: 1px;
+  }
+
+  /* ---------- Controls ---------- */
+  .controls {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 40px;
+  }
+  .controls button {
+    padding: 12px 36px;
+    border: none;
+    border-radius: 28px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.25s;
+    letter-spacing: 0.5px;
+  }
+  .btn-start {
+    background: var(--current-color);
+    color: #fff;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
+  }
+  .btn-start:hover { transform: scale(1.05); box-shadow: 0 6px 28px rgba(0,0,0,0.4); }
+  .btn-start:active { transform: scale(0.97); }
+
+  .btn-secondary {
+    background: rgba(255,255,255,0.08);
+    color: rgba(255,255,255,0.6);
+    border: 1px solid rgba(255,255,255,0.1) !important;
+  }
+  .btn-secondary:hover { background: rgba(255,255,255,0.14); color: rgba(255,255,255,0.85); }
+
+  /* ---------- Stats ---------- */
+  .stats {
+    display: flex;
+    gap: 40px;
+    margin-bottom: 32px;
+  }
+  .stat-item {
+    text-align: center;
+  }
+  .stat-item .value {
+    font-size: 28px;
+    font-weight: 600;
+    color: var(--current-color);
+    transition: color 0.8s;
+  }
+  .stat-item .desc {
+    font-size: 12px;
+    color: rgba(255,255,255,0.35);
+    margin-top: 4px;
+  }
+
+  /* ---------- Tomato Dots ---------- */
+  .tomato-dots {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 32px;
+  }
+  .tomato-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.15);
+    transition: all 0.4s;
+  }
+  .tomato-dot.filled {
+    background: var(--current-color);
+    border-color: var(--current-color);
+    box-shadow: 0 0 10px var(--current-color);
+  }
+
+  /* ---------- Settings ---------- */
+  .settings-toggle {
+    position: fixed;
+    top: 20px;
+    right: 24px;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,0.06);
+    color: rgba(255,255,255,0.4);
+    font-size: 20px;
+    cursor: pointer;
+    transition: all 0.3s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .settings-toggle:hover { background: rgba(255,255,255,0.12); color: rgba(255,255,255,0.7); }
+
+  .settings-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.6);
+    backdrop-filter: blur(6px);
+    z-index: 100;
+    display: none;
+    align-items: center;
+    justify-content: center;
+  }
+  .settings-overlay.show { display: flex; }
+
+  .settings-panel {
+    background: #1e1e2e;
+    border-radius: 16px;
+    padding: 36px;
+    width: 380px;
+    max-width: 90vw;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+  }
+  .settings-panel h2 {
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 28px;
+    color: #ddd;
+  }
+  .setting-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+  }
+  .setting-row label {
+    font-size: 14px;
+    color: rgba(255,255,255,0.6);
+  }
+  .setting-row input[type="number"] {
+    width: 70px;
+    padding: 6px 10px;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 8px;
+    background: rgba(255,255,255,0.05);
+    color: #eee;
+    font-size: 14px;
+    text-align: center;
+    outline: none;
+  }
+  .setting-row input[type="number"]:focus { border-color: var(--current-color); }
+
+  .settings-close {
+    margin-top: 24px;
+    width: 100%;
+    padding: 10px;
+    border: none;
+    border-radius: 10px;
+    background: rgba(255,255,255,0.08);
+    color: rgba(255,255,255,0.7);
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .settings-close:hover { background: rgba(255,255,255,0.14); color: #fff; }
+
+  /* ---------- Always on top hint ---------- */
+  .top-hint {
+    position: fixed;
+    bottom: 20px;
+    font-size: 12px;
+    color: rgba(255,255,255,0.2);
+  }
+  .top-hint kbd {
+    background: rgba(255,255,255,0.08);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-family: inherit;
+  }
+
+  /* ---------- Animations ---------- */
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+  }
+  .running .time { animation: pulse 2s ease-in-out infinite; }
+
+  @keyframes celebrate {
+    0% { transform: translate(-50%,-50%) scale(1); }
+    50% { transform: translate(-50%,-50%) scale(1.08); }
+    100% { transform: translate(-50%,-50%) scale(1); }
+  }
+  .celebrate .timer-display {
+    animation: celebrate 0.5s ease;
+  }
+
+  /* ---------- Toast ---------- */
+  .toast {
+    position: fixed;
+    top: 24px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-80px);
+    background: #1e1e2e;
+    border: 1px solid rgba(255,255,255,0.1);
+    padding: 12px 28px;
+    border-radius: 12px;
+    font-size: 14px;
+    color: #eee;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.4);
+    transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    z-index: 200;
+    pointer-events: none;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body class="mode-work">
+
+  <!-- Toast notification -->
+  <div class="toast" id="toast"></div>
+
+  <!-- Settings button -->
+  <button class="settings-toggle" id="settingsBtn" title="设置">⚙</button>
+
+  <!-- Mode tabs -->
+  <div class="mode-tabs">
+    <button class="active" data-mode="work">专注</button>
+    <button data-mode="short">短休息</button>
+    <button data-mode="long">长休息</button>
+  </div>
+
+  <!-- Timer -->
+  <div class="timer-container" id="timerContainer">
+    <svg class="timer-ring" viewBox="0 0 300 300">
+      <circle class="bg" cx="150" cy="150" r="140"/>
+      <circle class="progress" id="progressRing" cx="150" cy="150" r="140"/>
+    </svg>
+    <div class="timer-display">
+      <div class="time" id="timeDisplay">25:00</div>
+      <div class="label" id="modeLabel">专注时间</div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls">
+    <button class="btn-secondary" id="resetBtn">重置</button>
+    <button class="btn-start" id="startBtn">开始</button>
+    <button class="btn-secondary" id="skipBtn">跳过</button>
+  </div>
+
+  <!-- Tomato dots -->
+  <div class="tomato-dots" id="tomatoDots"></div>
+
+  <!-- Stats -->
+  <div class="stats">
+    <div class="stat-item">
+      <div class="value" id="completedCount">0</div>
+      <div class="desc">已完成番茄</div>
+    </div>
+    <div class="stat-item">
+      <div class="value" id="totalMinutes">0</div>
+      <div class="desc">专注分钟</div>
+    </div>
+  </div>
+
+  <!-- Settings overlay -->
+  <div class="settings-overlay" id="settingsOverlay">
+    <div class="settings-panel">
+      <h2>⚙ 设置</h2>
+      <div class="setting-row">
+        <label>专注时长（分钟）</label>
+        <input type="number" id="setWork" value="25" min="1" max="90">
+      </div>
+      <div class="setting-row">
+        <label>短休息时长（分钟）</label>
+        <input type="number" id="setShort" value="5" min="1" max="30">
+      </div>
+      <div class="setting-row">
+        <label>长休息时长（分钟）</label>
+        <input type="number" id="setLong" value="15" min="1" max="60">
+      </div>
+      <div class="setting-row">
+        <label>长休息前番茄数</label>
+        <input type="number" id="setCycle" value="4" min="2" max="8">
+      </div>
+      <div class="setting-row">
+        <label>提示音</label>
+        <input type="checkbox" id="setSound" checked>
+      </div>
+      <div class="setting-row">
+        <label>桌面通知</label>
+        <input type="checkbox" id="setNotify" checked>
+      </div>
+      <button class="settings-close" id="settingsClose">确定</button>
+    </div>
+  </div>
+
+  <div class="top-hint">按 <kbd>F11</kbd> 全屏 · 提示：可将浏览器窗口始终置顶</div>
+
+<script>
+(function() {
+  // ---- State ----
+  const MODES = {
+    work:  { label: '专注时间' },
+    short: { label: '短休息' },
+    long:  { label: '长休息' }
+  };
+
+  let config = {
+    work: 25, short: 5, long: 15, cycle: 4,
+    sound: true, notify: true
+  };
+
+  let currentMode = 'work';
+  let remainingSeconds = config.work * 60;
+  let isRunning = false;
+  let intervalId = null;
+  let completedPomodoros = 0;
+  let cycleCount = 0;
+
+  function getTotalSeconds() { return config[currentMode] * 60; }
+
+  // ---- DOM ----
+  const timeDisplay = document.getElementById('timeDisplay');
+  const modeLabel = document.getElementById('modeLabel');
+  const progressRing = document.getElementById('progressRing');
+  const startBtn = document.getElementById('startBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const skipBtn = document.getElementById('skipBtn');
+  const timerContainer = document.getElementById('timerContainer');
+  const completedCountEl = document.getElementById('completedCount');
+  const totalMinutesEl = document.getElementById('totalMinutes');
+  const tomatoDotsEl = document.getElementById('tomatoDots');
+  const settingsOverlay = document.getElementById('settingsOverlay');
+  const toastEl = document.getElementById('toast');
+  const modeBtns = document.querySelectorAll('.mode-tabs button');
+
+  const CIRCUMFERENCE = 2 * Math.PI * 140;
+
+  // ---- Audio (lazy singleton) ----
+  let audioCtx = null;
+  function getAudioCtx() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    return audioCtx;
+  }
+
+  function playSound() {
+    if (!config.sound) return;
+    try {
+      const ctx = getAudioCtx();
+      [0, 0.15, 0.3].forEach((delay, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = 'sine';
+        osc.frequency.value = [523.25, 659.25, 783.99][i]; // C5, E5, G5
+        gain.gain.setValueAtTime(0.3, ctx.currentTime + delay);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delay + 0.6);
+        osc.start(ctx.currentTime + delay);
+        osc.stop(ctx.currentTime + delay + 0.6);
+      });
+    } catch(e) {}
+  }
+
+  // ---- Notification ----
+  function sendNotification(title, body) {
+    if (!config.notify) return;
+    if (Notification.permission === 'granted') {
+      new Notification(title, { body, icon: '🍅' });
+    } else if (Notification.permission !== 'denied') {
+      Notification.requestPermission().then(p => {
+        if (p === 'granted') new Notification(title, { body, icon: '🍅' });
+      });
+    }
+  }
+
+  // ---- Toast ----
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2500);
+  }
+
+  // ---- Display ----
+  function formatTime(s) {
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+  }
+
+  function updateDisplay() {
+    timeDisplay.textContent = formatTime(remainingSeconds);
+    document.title = formatTime(remainingSeconds) + ' - 番茄钟';
+    progressRing.style.strokeDashoffset = CIRCUMFERENCE * remainingSeconds / getTotalSeconds();
+  }
+
+  function updateModeUI() {
+    document.body.className = 'mode-' + currentMode;
+    modeLabel.textContent = MODES[currentMode].label;
+    modeBtns.forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.mode === currentMode);
+    });
+    updateTomatoDots();
+  }
+
+  function buildTomatoDots() {
+    tomatoDotsEl.innerHTML = '';
+    for (let i = 0; i < config.cycle; i++) {
+      tomatoDotsEl.appendChild(document.createElement('div')).className = 'tomato-dot';
+    }
+  }
+
+  function updateTomatoDots() {
+    const dots = tomatoDotsEl.children;
+    for (let i = 0; i < dots.length; i++) {
+      dots[i].classList.toggle('filled', i < cycleCount);
+    }
+  }
+
+  function updateStats() {
+    completedCountEl.textContent = completedPomodoros;
+    totalMinutesEl.textContent = completedPomodoros * config.work;
+  }
+
+  // ---- Timer ----
+  function setMode(mode) {
+    if (isRunning) stop();
+    currentMode = mode;
+    remainingSeconds = getTotalSeconds();
+    updateModeUI();
+    updateDisplay();
+  }
+
+  function start() {
+    if (isRunning) {
+      stop();
+      startBtn.textContent = '继续';
+      return;
+    }
+    isRunning = true;
+    startBtn.textContent = '暂停';
+    timerContainer.classList.add('running');
+    intervalId = setInterval(tick, 1000);
+  }
+
+  function stop() {
+    isRunning = false;
+    clearInterval(intervalId);
+    timerContainer.classList.remove('running');
+    startBtn.textContent = '开始';
+  }
+
+  function reset() {
+    stop();
+    remainingSeconds = getTotalSeconds();
+    updateDisplay();
+  }
+
+  function tick() {
+    remainingSeconds--;
+    if (remainingSeconds <= 0) {
+      remainingSeconds = 0;
+      updateDisplay();
+      onComplete();
+      return;
+    }
+    updateDisplay();
+  }
+
+  function onComplete() {
+    stop();
+    playSound();
+    timerContainer.classList.add('celebrate');
+    setTimeout(() => timerContainer.classList.remove('celebrate'), 600);
+
+    if (currentMode === 'work') {
+      completedPomodoros++;
+      cycleCount++;
+      updateStats();
+      if (cycleCount >= config.cycle) {
+        cycleCount = 0;
+        sendNotification('番茄钟', '完成一组！开始长休息');
+        showToast('🎉 完成一组！开始长休息');
+        setMode('long');
+      } else {
+        sendNotification('番茄钟', '专注完成！开始短休息');
+        showToast('🍅 番茄完成！休息一下吧');
+        setMode('short');
+      }
+    } else {
+      sendNotification('番茄钟', '休息结束！开始新的专注');
+      showToast('💪 休息结束！继续加油');
+      setMode('work');
+    }
+  }
+
+  function skip() {
+    stop();
+    if (currentMode === 'work') {
+      setMode('short');
+    } else {
+      setMode('work');
+    }
+  }
+
+  // ---- Settings ----
+  function openSettings() {
+    document.getElementById('setWork').value = config.work;
+    document.getElementById('setShort').value = config.short;
+    document.getElementById('setLong').value = config.long;
+    document.getElementById('setCycle').value = config.cycle;
+    document.getElementById('setSound').checked = config.sound;
+    document.getElementById('setNotify').checked = config.notify;
+    settingsOverlay.classList.add('show');
+  }
+
+  function closeSettings() {
+    config.work = Math.max(1, parseInt(document.getElementById('setWork').value) || 25);
+    config.short = Math.max(1, parseInt(document.getElementById('setShort').value) || 5);
+    config.long = Math.max(1, parseInt(document.getElementById('setLong').value) || 15);
+    config.cycle = Math.max(2, parseInt(document.getElementById('setCycle').value) || 4);
+    config.sound = document.getElementById('setSound').checked;
+    config.notify = document.getElementById('setNotify').checked;
+    settingsOverlay.classList.remove('show');
+
+    if (!isRunning) {
+      remainingSeconds = getTotalSeconds();
+      updateDisplay();
+    }
+    buildTomatoDots();
+    updateTomatoDots();
+    updateStats();
+    showToast('设置已保存');
+  }
+
+  // ---- Events ----
+  startBtn.addEventListener('click', start);
+  resetBtn.addEventListener('click', reset);
+  skipBtn.addEventListener('click', skip);
+
+  modeBtns.forEach(btn => {
+    btn.addEventListener('click', () => setMode(btn.dataset.mode));
+  });
+
+  document.getElementById('settingsBtn').addEventListener('click', openSettings);
+  document.getElementById('settingsClose').addEventListener('click', closeSettings);
+  settingsOverlay.addEventListener('click', (e) => {
+    if (e.target === settingsOverlay) closeSettings();
+  });
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    if (settingsOverlay.classList.contains('show')) {
+      if (e.key === 'Escape') closeSettings();
+      return;
+    }
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); start(); }
+    if (e.key === 'r' || e.key === 'R') reset();
+    if (e.key === 's' || e.key === 'S') skip();
+    if (e.key === '1') setMode('work');
+    if (e.key === '2') setMode('short');
+    if (e.key === '3') setMode('long');
+  });
+
+  // ---- Init ----
+  progressRing.style.strokeDasharray = CIRCUMFERENCE;
+  progressRing.style.strokeDashoffset = 0;
+  buildTomatoDots();
+  updateDisplay();
+  updateModeUI();
+  updateStats();
+})();
+</script>
+</body>
+</html>
